@@ -1,5 +1,5 @@
 import unittest
-from astar import AStar
+from astar import AStar, find_path
 
 class BasicAStar(AStar):
     def __init__(self, nodes):
@@ -38,6 +38,40 @@ class BasicTests(unittest.TestCase):
             self.assertEqual(4, len(path))
             for i, n in enumerate('ACDB'):
                 self.assertEqual(n, path[i])
+
+    def test_reopen_chain_with_admissible_heuristic(self):
+        # h(B) is exact but inconsistent across B -> A. Both A and C
+        # are expanded before B finds a cheaper route through them.
+        class Estimate(BasicAStar):
+            def heuristic_cost_estimate(self, current, goal):
+                return 7 if current == 'B' else 0
+
+        search = Estimate({'S': [('A', 4), ('B', 1)],
+                           'A': [('C', 1)],
+                           'C': [('G', 5)],
+                           'B': [('A', 1), ('G', 8)]})
+        self.assertEqual(list(search.astar('S', 'G')), list('SBACG'))
+        self.assertEqual(list(search.astar('S', 'G', reversePath=True)),
+                         list('GCABS'))
+
+    def test_default_estimate_orders_by_cost(self):
+        graph = {'S': {'G': 9, 'A': 1}, 'A': {'G': 2}}
+        path = find_path('S', 'G', graph.__getitem__,
+                         distance_between_fnct=lambda a, b: graph[a][b])
+        self.assertEqual(list(path), list('SAG'))
+
+    def test_equal_cost_cycle_does_not_reopen(self):
+        expanded = []
+        graph = {'S': ['A'], 'A': ['S', 'G']}
+
+        def neighbors(node):
+            self.assertNotIn(node, expanded)
+            expanded.append(node)
+            return graph[node]
+
+        path = find_path('S', 'G', neighbors,
+                         distance_between_fnct=lambda a, b: 0)
+        self.assertEqual(list(path), list('SAG'))
 
     def test_issue_15(self):
         """This test case reproduces https://github.com/jrialland/python-astar/issues/15.
