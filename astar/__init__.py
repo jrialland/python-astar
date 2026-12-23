@@ -153,6 +153,10 @@ class AStar(ABC, Generic[T]):
     def astar(
         self, start: T, goal: T, reversePath: bool = False
     ) -> Union[Iterable[T], None]:
+        """Find a least-cost path for non-negative edge costs and an
+        admissible heuristic that is zero at the goal. Inconsistent
+        estimates may require expanding a node more than once.
+        """
         if self.is_goal_reached(start, goal):
             return [start]
 
@@ -172,7 +176,9 @@ class AStar(ABC, Generic[T]):
             current.closed = True
 
             for neighbor in self._neighbors(current, searchNodes):
-                if neighbor.closed:
+                # With non-negative edges only a cheaper prefix can
+                # improve a closed node. Otherwise skip the distance call.
+                if neighbor.closed and current.gscore >= neighbor.gscore:
                     continue
 
                 gscore = current.gscore + self.path_distance_between(current, neighbor)
@@ -192,7 +198,9 @@ class AStar(ABC, Generic[T]):
                     # we have to remove the item from the heap, as its score has changed
                     openSet.remove(neighbor)
 
-                # update the node
+                # A better path to a closed node must propagate to its
+                # successors even if the heuristic is inconsistent.
+                neighbor.closed = False
                 neighbor.came_from = current
                 neighbor.gscore = gscore
                 neighbor.fscore = fscore
@@ -211,11 +219,11 @@ def find_path(
     goal: U,
     neighbors_fnct: Callable[[U], Iterable[U]],
     reversePath=False,
-    heuristic_cost_estimate_fnct: Callable[[U, U], float] = lambda a, b: infinity,
+    heuristic_cost_estimate_fnct: Callable[[U, U], float] = lambda a, b: 0.0,
     distance_between_fnct: Callable[[U, U], float] = lambda a, b: 1.0,
     is_goal_reached_fnct: Callable[[U, U], bool] = lambda a, b: a == b,
 ) -> Union[Iterable[U], None]:
-    """A non-class version of the path finding algorithm"""
+    """Find a path using uniform-cost search if no heuristic is supplied."""
 
     class FindPath(AStar):
         def heuristic_cost_estimate(self, current: U, goal: U) -> float:
